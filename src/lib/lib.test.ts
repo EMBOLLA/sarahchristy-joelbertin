@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseGuestCsv, toCsv } from "./csv";
 import { buildGoogleCalendarUrl, buildIcs, type CalendarEvent } from "./wedding/calendar";
-import { ticketRequestSchema, toFieldErrors } from "./wedding/ticket-request";
+import { lookupErrorCode, ticketLookupSchema } from "./wedding/ticket-request";
 import { safeNextPath } from "./safe-redirect";
 
 describe("parseGuestCsv", () => {
@@ -15,6 +15,12 @@ describe("parseGuestCsv", () => {
       { displayName: "Paul Ndong", partnerName: null, ticketType: "solo", tableNumber: null },
     ]);
     expect(errors).toEqual([{ line: 5, message: "Nom manquant" }]);
+  });
+
+  it("requires a partner for couples and forbids one for solos", () => {
+    const { rows, errors } = parseGuestCsv("A B;;couple;\nC D;E F;solo;", 12);
+    expect(rows).toEqual([]);
+    expect(errors.map((e) => e.line)).toEqual([1, 2]);
   });
 
   it("rejects out-of-range tables and unknown types", () => {
@@ -52,21 +58,22 @@ describe("calendar", () => {
   });
 });
 
-describe("ticketRequestSchema", () => {
-  it("requires the partner for couple tickets with a dedicated code", () => {
-    const result = ticketRequestSchema.safeParse({ ticketType: "couple", fullName: "Jean Mbeki", locale: "fr" });
-    expect(result.success).toBe(false);
-    if (!result.success) expect(toFieldErrors(result.error)).toEqual({ partnerName: "partnerRequired" });
+describe("ticketLookupSchema", () => {
+  it("trims the name and accepts it", () => {
+    const result = ticketLookupSchema.safeParse({ fullName: "  Paul Ndong  ", locale: "en" });
+    expect(result.success && result.data.fullName).toBe("Paul Ndong");
   });
 
-  it("trims and accepts a solo ticket", () => {
-    const result = ticketRequestSchema.safeParse({ ticketType: "solo", fullName: "  Paul  ", locale: "en" });
-    expect(result.success && result.data.fullName).toBe("Paul");
+  it("maps invalid names to dictionary error codes", () => {
+    const noLetters = ticketLookupSchema.safeParse({ fullName: "1234", locale: "fr" });
+    expect(noLetters.success ? null : lookupErrorCode(noLetters.error)).toBe("nameRequired");
+    const tooLong = ticketLookupSchema.safeParse({ fullName: "a".repeat(81), locale: "fr" });
+    expect(tooLong.success ? null : lookupErrorCode(tooLong.error)).toBe("nameTooLong");
   });
 
-  it("rejects names without letters", () => {
-    const result = ticketRequestSchema.safeParse({ ticketType: "solo", fullName: "1234", locale: "fr" });
-    expect(result.success).toBe(false);
+  it("gives no field code for a tampered locale", () => {
+    const result = ticketLookupSchema.safeParse({ fullName: "Paul Ndong", locale: "de" });
+    expect(result.success ? "ok" : lookupErrorCode(result.error)).toBeNull();
   });
 });
 

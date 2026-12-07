@@ -14,16 +14,6 @@ import { TICKET_TYPES } from "../../lib/wedding/ticket-types";
 
 export const ticketType = pgEnum("ticket_type", TICKET_TYPES);
 
-/**
- * Result of cross-checking a submission against the protocol's list:
- * - matched:  found in `guests` → ticket shows the "listed" mark (+ table once assigned)
- * - unlisted: not found → ticket still generated, flagged for the protocol at the door
- * - manual:   protocol linked/validated it by hand in the back-office
- */
-export const MATCH_STATUSES = ["matched", "unlisted", "manual"] as const;
-export const matchStatus = pgEnum("match_status", MATCH_STATUSES);
-export type MatchStatus = (typeof MATCH_STATUSES)[number];
-
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -54,33 +44,25 @@ export const guests = pgTable(
   ],
 );
 
-/** One row per ticket generated through the public form. */
-export const tickets = pgTable(
-  "tickets",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    /** Opaque, unguessable id encoded in the QR code (≥128 bits). Never the PK. */
-    publicCode: text("public_code").notNull().unique(),
-    ticketType: ticketType("ticket_type").notNull(),
-    primaryName: text("primary_name").notNull(),
-    partnerName: text("partner_name"),
-    matchKey: text("match_key").notNull(),
-    partnerMatchKey: text("partner_match_key"),
-    guestId: uuid("guest_id").references(() => guests.id, { onDelete: "set null" }),
-    matchStatus: matchStatus("match_status").notNull(),
-    locale: text("locale").notNull(),
-    checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
-    ...timestamps,
-  },
-  (t) => [
-    index("tickets_match_key_idx").on(t.matchKey),
-    index("tickets_guest_id_idx").on(t.guestId),
-    check(
-      "tickets_partner_matches_type",
-      sql`(${t.ticketType} = 'couple') = (${t.partnerName} IS NOT NULL)`,
-    ),
-  ],
-);
+/**
+ * A ticket is the pass issued to ONE guest-list entry (solo or couple), created the first time
+ * the guest finds their name on the site — or by the protocol from the back-office.
+ * Names and solo/couple come from `guests` only: a single source of truth, so a solo guest
+ * can never obtain a couple ticket.
+ */
+export const tickets = pgTable("tickets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Opaque, unguessable id encoded in the QR code (≥128 bits). Never the PK. */
+  publicCode: text("public_code").notNull().unique(),
+  guestId: uuid("guest_id")
+    .notNull()
+    .unique()
+    .references(() => guests.id, { onDelete: "cascade" }),
+  /** Language of the first retrieval (default language of the PDF). */
+  locale: text("locale").notNull(),
+  checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
+  ...timestamps,
+});
 
 /** Bilingual FAQ, editable from the back-office. */
 export const faqItems = pgTable("faq_items", {

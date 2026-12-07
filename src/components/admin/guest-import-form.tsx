@@ -27,7 +27,6 @@ function Result({ state }: Readonly<{ state: GuestImportState }>): ReactNode {
   return (
     <p role="status" className="text-sm">
       {state.added} invité(s) ajouté(s)
-      {state.rematched > 0 && ` · ${state.rematched} billet(s) existant(s) rattaché(s) automatiquement`}
     </p>
   );
 }

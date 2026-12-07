@@ -4,7 +4,6 @@ import { getDb } from "@/server/db/client";
 import { guests, tickets, type Guest } from "@/server/db/schema";
 import { nameMatchKey } from "@/lib/wedding/names";
 import type { GuestCsvRow } from "@/lib/csv";
-import { rematchUnlistedTickets } from "@/server/tickets/service";
 
 export type GuestInput = GuestCsvRow;
 
@@ -34,23 +33,19 @@ export async function listGuests(): Promise<GuestWithTicket[]> {
   return rows.map(({ guest, ticketCount }) => ({ ...guest, hasTicket: ticketCount > 0 }));
 }
 
-/** Inserts then re-matches: people who registered before being listed get matched now. */
-export async function addGuests(inputs: ReadonlyArray<GuestInput>): Promise<{ added: number; rematched: number }> {
-  if (inputs.length === 0) return { added: 0, rematched: 0 };
+export async function addGuests(inputs: ReadonlyArray<GuestInput>): Promise<number> {
+  if (inputs.length === 0) return 0;
   await getDb().insert(guests).values(inputs.map(toRow));
-  const rematched = await rematchUnlistedTickets();
-  return { added: inputs.length, rematched };
+  return inputs.length;
 }
 
 export async function setGuestTable(guestId: string, tableNumber: number | null): Promise<void> {
   await getDb().update(guests).set({ tableNumber }).where(eq(guests.id, guestId));
 }
 
+/** Its ticket goes with it (ON DELETE CASCADE): a removed guest can no longer get in. */
 export async function deleteGuest(guestId: string): Promise<void> {
-  const db = getDb();
-  // Linked tickets fall back to "unlisted" before the FK nulls their guest_id.
-  await db.update(tickets).set({ matchStatus: "unlisted", guestId: null }).where(eq(tickets.guestId, guestId));
-  await db.delete(guests).where(eq(guests.id, guestId));
+  await getDb().delete(guests).where(eq(guests.id, guestId));
 }
 
 export type TableOccupancy = ReadonlyMap<number, number>;

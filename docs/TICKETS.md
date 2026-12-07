@@ -1,59 +1,65 @@
 # Billets : flux, templates PDF, protocole
 
-## Flux complet
+## Principe : la liste des invités fait foi
+
+Le billet n'est **pas** en libre-service. L'invité saisit son nom ; s'il figure sur la liste du protocole, son billet s'affiche et se télécharge. Le type **solo / couple** et les noms imprimés viennent **uniquement de la liste** : un invité solo ne peut pas obtenir un billet couple, et inversement.
 
 ```
-Invité ── formulaire (solo | couple) ──▶ Server Action submitTicketRequest
-                                          │ Zod (codes d'erreur → dictionnaire)
-                                          │ honeypot anti-bot
-                                          ▼
-                              requestTicket()  (src/server/tickets/service.ts)
-                                          │ 1. billet existant ? (même type, un des noms en commun) → réutilisé
-                                          │ 2. invité sur la liste ? (nom OU partenaire) → matched / unlisted
-                                          │ 3. INSERT avec public_code aléatoire 128 bits
-                                          ▼
-              GET /api/tickets/{code}/pdf ──▶ PDF (template + noms + table + QR + marque)
-                                          │
-              QR ──▶ /check/{code} ──▶ fiche live (protocole connecté) ou « billet valide » (public)
+Invité ── saisit son nom ──▶ Server Action lookupTicket
+                              │ Zod + honeypot anti-bot
+                              ▼
+            findGuestByName()  clé normalisée (accents, casse, ordre des mots ignorés),
+                              │ sur le nom OU celui du/de la partenaire
+                 introuvable ─┴─ trouvé
+                      │            │ issueTicket() — idempotent : 1 billet par invitation
+                      ▼            ▼
+      « Nous ne trouvons pas ce nom »    Billet affiché à l'écran (même QR que le PDF)
+      + lien WhatsApp protocole          + Télécharger le PDF (dans la langue de l'invité)
 ```
 
-- **Re-téléchargement** : refaire le formulaire avec le même nom renvoie le même billet ; l'appareil mémorise aussi le dernier billet (bandeau « Vous avez déjà un billet »).
-- **Couple inscrit deux fois** (chacun remplit, noms inversés) : un seul billet.
-- **Protocole qui ajoute un invité après coup** : les billets « hors liste » correspondants passent « sur la liste » automatiquement (une seule requête `UPDATE … FROM`).
+- **Un billet par invitation** (contrainte unique en base) : les deux membres d'un couple, chacun sur son téléphone, obtiennent **le même** billet.
+- **Pas de recherche approximative** : proposer des noms proches révélerait la liste des invités. En cas de faute de frappe, le message renvoie vers le protocole (WhatsApp).
+- **Re-téléchargement** : le téléphone mémorise le billet ; sinon il suffit de ressaisir son nom.
 
-## Marque protocole sur le billet
+## Préparer la liste (back-office → Invités & tables)
 
-| Marque | Sens |
+Coller depuis Excel / Google Sheets : `Nom ; Partenaire ; Type ; Table` (en-tête facultatif).
+
+| Règle | Pourquoi |
 | --- | --- |
-| ◆ losange plein, or | Sur la liste au moment du téléchargement |
-| ◇ losange vide | Hors liste au moment du téléchargement |
+| `couple` exige un partenaire | Les deux noms sont imprimés sur le billet |
+| `solo` refuse un partenaire | Un billet solo admet une seule personne |
+| Type vide → déduit du partenaire | Saisie plus rapide |
+| Table entre 1 et `WEDDING_TABLE_COUNT` | Le plan de table affiche les places restantes |
 
-La marque est **indicative** (photo du moment du téléchargement). La vérité est la fiche obtenue en scannant le QR : statut, table et entrée sont lus en direct.
+Une seule ligne invalide → **rien n'est importé** (pas de liste à moitié chargée).
 
-## Fournir tes templates
+## Le billet
 
-1. Exporter depuis Canva/Illustrator **en PDF**, une page :
-   - `assets/tickets/ticket-solo.pdf`
-   - `assets/tickets/ticket-couple.pdf`
-2. Laisser vides les zones : nom(s), « valable pour… », table, QR (≈ 100 × 100 pt), marque, référence.
-3. Ajuster les coordonnées dans `src/server/tickets/pdf-layout.ts` (points PDF, origine **en bas à gauche**).
-4. Vérifier : `pnpm dev`, générer un billet, ouvrir `/api/tickets/{code}/pdf?inline=1`.
+| Élément | Détail |
+| --- | --- |
+| Visages | Joël en haut à gauche, Sarah en bas à droite : ils se regardent à travers le billet, comme sur la photo du hero |
+| Noms | Pinyon Script, initiale dorée, taille ajustée automatiquement |
+| Table | Imprimée si déjà attribuée, sinon « communiquée à l'accueil » — la fiche scannée, elle, est toujours à jour |
+| QR | Pointe vers `/check/{code}` (code aléatoire 128 bits, impossible à deviner) |
 
-Tant qu'un template est absent, un billet de secours terracotta/or est dessiné entièrement par le code (`drawFallbackDesign`).
+### Fournir des templates définitifs (facultatif)
 
-### Police
+1. Exporter en PDF une page : `assets/tickets/ticket-solo.pdf`, `assets/tickets/ticket-couple.pdf`.
+2. Laisser libres les zones dynamiques (noms, table, QR, coins des visages).
+3. Ajuster `src/server/tickets/pdf-layout.ts` (points PDF, origine **en bas à gauche**). `faces: null` désactive les visages.
+4. Vérifier avec `/api/tickets/{code}/pdf?inline=1`.
 
-Les noms sont écrits en **Pinyon Script** (`assets/fonts/`, licence OFL : intégration PDF autorisée). Pour utiliser la police de ton template, remplace le fichier TTF et le chemin dans `embedFonts()`. **Vérifie la licence** : beaucoup de polices « gratuites pour usage personnel » interdisent l'intégration.
+Les visages (`assets/tickets/face-*.png`) sont générés par `scripts/media/build_media.py`.
 
 ## Le jour J, à l'entrée
 
-1. Se connecter une fois sur le téléphone : `/admin/login` (session 7 jours).
-2. Scanner le QR avec l'**appareil photo natif** → la fiche s'ouvre.
-   - Cadre **vert** : pas encore entré → « Valider l'entrée ».
-   - Cadre **orange** : hors liste → décision du protocole.
-   - Cadre **rouge** : **déjà entré** (billet partagé / doublon) → vérifier l'identité.
-3. Sans réseau : la référence imprimée (`Réf. xxxxxxxx`) permet de retrouver le billet plus tard dans l'export CSV.
+1. Se connecter une fois sur le téléphone du protocole : `/admin/login` (session 7 jours).
+2. Scanner le QR (billet papier, PDF ou écran de l'invité) avec l'appareil photo :
+   - cadre **vert** : pas encore entré → « Valider l'entrée » ;
+   - cadre **rouge** : **déjà entré**, avec l'heure → vérifier l'identité.
+3. Invité sans billet (pas de smartphone, pas fait la démarche) : back-office → **Entrées** → rechercher son nom → « Valider l'entrée » (le billet est créé à la volée). « Créer le billet » permet aussi de l'envoyer par WhatsApp à l'avance.
 
 ## Limite connue (assumée)
 
-Le formulaire est ouvert : connaître le nom d'un invité suffit pour re-télécharger son billet. Le contrôle se fait à la porte (check-in unique, alerte « déjà entré »). Si ça devient un problème : ajouter un code d'invitation par foyer.
+Connaître le nom d'un invité suffit pour afficher son billet. Le contrôle se fait à la porte (entrée unique, alerte « déjà entré »). Si nécessaire : ajouter un second facteur (ex. 4 derniers chiffres du téléphone, stockés dans la liste).

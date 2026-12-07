@@ -1,7 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
-import type { MatchStatus } from "@/server/db/schema";
 
 /** Native select styled like shadcn Input: works in plain server forms, zero JS. */
 export function NativeSelect({ className, ...props }: ComponentProps<"select">): ReactNode {
@@ -23,17 +21,6 @@ export function Stat({ label, value }: Readonly<{ label: string; value: number |
       <p className="text-xs tracking-wide text-muted-foreground uppercase">{label}</p>
     </div>
   );
-}
-
-const STATUS: Readonly<Record<MatchStatus, { label: string; variant: "default" | "secondary" | "destructive" }>> = {
-  matched: { label: "Sur la liste", variant: "default" },
-  manual: { label: "Validé", variant: "secondary" },
-  unlisted: { label: "Hors liste", variant: "destructive" },
-};
-
-export function MatchBadge({ status }: Readonly<{ status: MatchStatus }>): ReactNode {
-  const { label, variant } = STATUS[status];
-  return <Badge variant={variant}>{label}</Badge>;
 }
 
 export function AdminCard({ className, ...props }: ComponentProps<"article">): ReactNode {

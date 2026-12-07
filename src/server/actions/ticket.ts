@@ -1,54 +1,62 @@
 "use server";
 
-import { requestTicket } from "@/server/tickets/service";
-import {
-  ticketRequestSchema,
-  toFieldErrors,
-  type TicketRequestFieldErrors,
-} from "@/lib/wedding/ticket-request";
+import { headers } from "next/headers";
+import { retrieveTicketByName } from "@/server/tickets/service";
+import { checkUrlFor, originFromHeaders, qrSvg } from "@/server/tickets/qr";
+import { lookupErrorCode, ticketLookupSchema, type TicketLookupErrorCode } from "@/lib/wedding/ticket-request";
+import type { TicketType } from "@/lib/wedding/ticket-types";
 
-/** Echoed back so React 19's automatic form reset restores what the guest typed. */
-export type TicketFormValues = Readonly<{ fullName: string; partnerName: string }>;
+/** What the guest sees on screen — a ticket preview, never other guests' data. */
+export type TicketPreview = Readonly<{
+  publicCode: string;
+  names: string[];
+  ticketType: TicketType;
+  tableNumber: number | null;
+  /** Same QR as the PDF: the guest can simply show this screen at the door. */
+  qrSvg: string;
+}>;
 
-export type TicketFormState =
+export type TicketLookupState =
   | Readonly<{ status: "idle" }>
-  | Readonly<{ status: "invalid"; errors: TicketRequestFieldErrors; values: TicketFormValues }>
-  | Readonly<{ status: "error"; values: TicketFormValues }>
-  | Readonly<{ status: "success"; publicCode: string; names: string[]; reused: boolean }>;
+  | Readonly<{ status: "invalid"; error: TicketLookupErrorCode; fullName: string }>
+  | Readonly<{ status: "notFound"; fullName: string }>
+  | Readonly<{ status: "error"; fullName: string }>
+  | Readonly<{ status: "found"; ticket: TicketPreview }>;
 
-function optionalField(formData: FormData, name: string): string | undefined {
+function field(formData: FormData, name: string): string {
   const value = formData.get(name);
-  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+  return typeof value === "string" ? value : "";
 }
 
-export async function submitTicketRequest(_previous: TicketFormState, formData: FormData): Promise<TicketFormState> {
-  const values: TicketFormValues = {
-    fullName: optionalField(formData, "fullName") ?? "",
-    partnerName: optionalField(formData, "partnerName") ?? "",
-  };
+export async function lookupTicket(_previous: TicketLookupState, formData: FormData): Promise<TicketLookupState> {
+  const fullName = field(formData, "fullName");
 
-  // Honeypot: invisible to humans, filled by naive bots.
-  if (optionalField(formData, "website")) return { status: "error", values };
+  // Honeypot: invisible to humans, filled by naive bots. Same answer as a miss: no signal.
+  if (field(formData, "website").trim() !== "") return { status: "notFound", fullName };
 
-  const parsed = ticketRequestSchema.safeParse({
-    ticketType: formData.get("ticketType"),
-    fullName: formData.get("fullName"),
-    partnerName: optionalField(formData, "partnerName"),
-    locale: formData.get("locale"),
-  });
-
+  const parsed = ticketLookupSchema.safeParse({ fullName, locale: field(formData, "locale") });
   if (!parsed.success) {
-    const errors = toFieldErrors(parsed.error);
-    // Only non-field issues (tampered ticketType/locale) → generic error, no detail leaked.
-    return Object.keys(errors).length > 0 ? { status: "invalid", errors, values } : { status: "error", values };
+    const code = lookupErrorCode(parsed.error);
+    return code ? { status: "invalid", error: code, fullName } : { status: "error", fullName };
   }
 
   try {
-    const { ticket, reused } = await requestTicket(parsed.data);
-    const names = [ticket.primaryName, ticket.partnerName].filter((n): n is string => n !== null);
-    return { status: "success", publicCode: ticket.publicCode, names, reused };
+    const view = await retrieveTicketByName(parsed.data.fullName, parsed.data.locale);
+    if (!view) return { status: "notFound", fullName };
+    const { guest, ticket } = view;
+    const checkUrl = checkUrlFor(originFromHeaders(await headers()), ticket.publicCode);
+    return {
+      status: "found",
+      ticket: {
+        publicCode: ticket.publicCode,
+        names: [guest.displayName, guest.partnerName].filter((n): n is string => n !== null),
+        ticketType: guest.ticketType,
+        tableNumber: guest.tableNumber,
+        qrSvg: await qrSvg(checkUrl),
+      },
+    };
   } catch (error: unknown) {
-    console.error("[ticket] request failed", error);
-    return { status: "error", values };
+    console.error("[ticket] lookup failed", error);
+    return { status: "error", fullName };
   }
 }

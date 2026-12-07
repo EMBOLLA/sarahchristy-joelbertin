@@ -2,14 +2,14 @@ import { WEDDING } from "@/config/wedding";
 import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangleIcon, CheckCircle2Icon, XCircleIcon } from "lucide-react";
+import { CheckCircle2Icon, XCircleIcon } from "lucide-react";
 import { findTicketView, type TicketView } from "@/server/tickets/service";
 import { isAdmin } from "@/server/auth/session";
 import { setCheckedInAction } from "@/server/actions/admin";
 import { getDictionary, getLocale } from "@/i18n/get-dictionary";
 import type { Dictionary } from "@/i18n/dictionaries/fr";
 import { ConfirmSubmit } from "@/components/admin/confirm-submit";
-import { MatchBadge, LoadingBlock } from "@/components/admin/ui";
+import { LoadingBlock } from "@/components/admin/ui";
 import { Gold, Ornament } from "@/components/typography";
 import { cn } from "@/lib/utils";
 
@@ -20,11 +20,11 @@ const timeFormat = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short", timeZo
 function Names({ view }: Readonly<{ view: TicketView }>): ReactNode {
   return (
     <p className="font-script text-4xl text-primary">
-      {view.ticket.primaryName}
-      {view.ticket.partnerName && (
+      {view.guest.displayName}
+      {view.guest.partnerName && (
         <>
           <Gold> & </Gold>
-          {view.ticket.partnerName}
+          {view.guest.partnerName}
         </>
       )}
     </p>
@@ -33,9 +33,9 @@ function Names({ view }: Readonly<{ view: TicketView }>): ReactNode {
 
 /** What the protocol sees at the door: one glance → let in, check, or stop. */
 function ProtocolView({ view }: Readonly<{ view: TicketView }>): ReactNode {
-  const { ticket, tableNumber, typeMismatch } = view;
+  const { ticket, guest } = view;
   const alreadyIn = ticket.checkedInAt !== null;
-  const tone = alreadyIn ? "border-destructive" : ticket.matchStatus === "unlisted" ? "border-amber-500" : "border-emerald-600";
+  const tone = alreadyIn ? "border-destructive" : "border-emerald-600";
 
   return (
     <div className={cn("space-y-5 border-4 bg-card p-6 text-center", tone)}>
@@ -49,16 +49,8 @@ function ProtocolView({ view }: Readonly<{ view: TicketView }>): ReactNode {
         </p>
       )}
       <Names view={view} />
-      <div className="flex flex-wrap justify-center gap-2">
-        <MatchBadge status={ticket.matchStatus} />
-      </div>
-      <p className="text-lg">{ticket.ticketType === "couple" ? "Couple · 2 personnes" : "Solo · 1 personne"}</p>
-      <p className="font-heading text-5xl text-primary">{tableNumber === null ? "Sans table" : `Table ${tableNumber}`}</p>
-      {typeMismatch && (
-        <p className="flex items-center justify-center gap-2 text-destructive">
-          <AlertTriangleIcon className="size-4" aria-hidden /> Listé « {view.guest?.ticketType} » sur la liste
-        </p>
-      )}
+      <p className="text-lg">{guest.ticketType === "couple" ? "Couple · 2 personnes" : "Solo · 1 personne"}</p>
+      <p className="font-heading text-5xl text-primary">{guest.tableNumber === null ? "Sans table" : `Table ${guest.tableNumber}`}</p>
       <form action={setCheckedInAction.bind(null, ticket.publicCode, !alreadyIn)}>
         <ConfirmSubmit
           size="lg"
@@ -80,7 +72,7 @@ function GuestView({ view, labels }: Readonly<{ view: TicketView; labels: Dictio
         <CheckCircle2Icon className="text-gold" aria-hidden /> {labels.valid}
       </p>
       <Names view={view} />
-      <p className="text-muted-foreground">{view.ticket.ticketType === "couple" ? labels.couple : labels.solo}</p>
+      <p className="text-muted-foreground">{view.guest.ticketType === "couple" ? labels.couple : labels.solo}</p>
     </div>
   );
 }

@@ -17,7 +17,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/[lang]/adm
   const locale = await getLocale();
   const base = `/${locale}/admin`;
   const links = [
-    { href: base, label: "Billets" },
+    { href: base, label: "Entrées" },
     { href: `${base}/guests`, label: "Invités & tables" },
     { href: `${base}/faq`, label: "FAQ" },
   ];

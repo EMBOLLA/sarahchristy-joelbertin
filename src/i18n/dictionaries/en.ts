@@ -6,9 +6,27 @@ export const en = {
     description: "Everything about our wedding, and your entry ticket.",
   },
   hero: {
-    scrollHint: "Scroll to open the envelope",
+    scrollHint: "Scroll to open",
     invitation: "are delighted to invite you to their wedding",
     cta: "Get my ticket",
+    address: "Wedding invitation",
+    altCouple: "Joël and Sarah, face to face, holding hands",
+  },
+  invitation: {
+    eyebrow: "With all their love",
+    place: "Mbouda Town Hall",
+  },
+  saveTheDate: {
+    eyebrow: "Save the date",
+    alt: "Joël and Sarah show their palms: “Save the date” and “27.03.27” handwritten",
+  },
+  story: {
+    title: "Our story",
+    chapters: {
+      meeting: { kicker: "Chapter I", title: "How they met", body: "Text coming soon — the day their paths crossed." },
+      together: { kicker: "Chapter II", title: "Step by step", body: "Text coming soon — the years shared and the memories that brought them closer." },
+      proposal: { kicker: "Chapter III", title: "The proposal", body: "Text coming soon — the question… and the yes." },
+    },
   },
   countdown: {
     title: "The big day",
@@ -46,33 +64,28 @@ export const en = {
   },
   rsvp: {
     title: "Your ticket",
-    intro: "Fill in this form to receive your entry ticket. Show it at the entrance on the wedding day.",
-    type: {
-      legend: "Ticket type",
-      solo: "Single ticket",
-      soloHint: "For one person",
-      couple: "Couple ticket",
-      coupleHint: "For two people",
-    },
+    intro: "Enter your name as it appears on your invitation. If you are coming as a couple, either name works.",
     fullName: "Full name",
     fullNamePlaceholder: "e.g. Mary Smith",
-    partnerName: "Partner's full name",
-    submit: "Generate my ticket",
-    submitting: "Generating…",
+    submit: "Find my ticket",
+    submitting: "Searching…",
     errors: {
       nameRequired: "Please enter a first and last name.",
       nameTooLong: "This name is too long.",
-      partnerRequired: "Please enter your partner's name.",
       generic: "Something went wrong. Please try again in a moment.",
     },
-    success: {
-      title: "Your ticket is ready",
-      body: "Download it and keep it on your phone. It will be scanned at the entrance.",
-      download: "Download ticket (PDF)",
-      again: "Create another ticket",
-      existing: "A ticket already existed under this name: here it is.",
+    notFound: {
+      title: "We can't find this name",
+      body: "Check the spelling, or try your partner's name. If in doubt, the protocol team will be glad to help.",
+      contact: "Message the protocol team",
     },
-    remembered: "You already have a ticket on this device.",
+    found: {
+      title: "Welcome!",
+      body: "Here is your ticket. Download it or show this screen at the entrance: the code will be scanned by the protocol team.",
+      download: "Download ticket (PDF)",
+      notYou: "Not you? Search another name",
+    },
+    remembered: "Your ticket is saved on this device.",
   },
   faq: {
     title: "Questions",
@@ -99,6 +112,9 @@ export const en = {
     admits: { solo: "Admits 1 person", couple: "Admits 2 people" },
     scanHint: "Show at the entrance",
     reference: "Ref.",
+  },
+  footer: {
+    credit: "Photography: Spart Vision Photographie",
   },
   language: {
     switchTo: "Français",

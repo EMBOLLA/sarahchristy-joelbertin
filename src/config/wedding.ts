@@ -38,11 +38,6 @@ export type WeddingConfig = Readonly<{
     /** E.164 without "+" or spaces, as expected by wa.me links. */
     whatsapp: string;
   }>;
-  media: Readonly<{
-    /** Scrubbed hero video. `null` until the Canva export is ready → static fallback. */
-    heroVideo: string | null;
-    heroPoster: string | null;
-  }>;
 }>;
 
 // TODO(protocole): heure de la cérémonie et horaires du programme à confirmer.
@@ -82,9 +77,5 @@ export const WEDDING = {
     name: "Protocole",
     // +237 6 88 38 92 15 (Cameroun)
     whatsapp: "237688389215",
-  },
-  media: {
-    heroVideo: null,
-    heroPoster: null,
   },
 } as const satisfies WeddingConfig;

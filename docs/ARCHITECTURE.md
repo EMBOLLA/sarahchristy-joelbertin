@@ -3,8 +3,10 @@
 ## Arborescence
 
 ```
-assets/                           # Lu au runtime (fonts OFL, templates PDF) — tracé via next.config
+assets/                           # Lu au runtime (fonts OFL, templates PDF, visages du billet) — tracé via next.config
 drizzle/                          # Migrations SQL versionnées
+public/media/                     # Photos WebP générées (voir docs/MEDIA.md)
+scripts/media/                    # Pipeline photo (Python) + masques sources du hero
 src/
 ├── proxy.ts                      # Négociation de langue (rewrite) — ex-middleware
 ├── app/
@@ -28,10 +30,12 @@ src/
 ├── hooks/                        # useNow, usePrefersReducedMotion
 ├── components/
 │   ├── typography.tsx            # ScriptHeading (initiale or), Gold, Ornament, Section
-│   ├── sections/                 # hero, countdown, schedule, venue-card, faq, wedding-day
-│   ├── rsvp/                     # Formulaire billet + billet mémorisé sur l'appareil
+│   ├── media-image.tsx           # <img> responsive sur les WebP pré-optimisés
+│   ├── hero/                     # Enveloppe animée (GSAP), artwork SVG, module CSS
+│   ├── sections/                 # save-the-date, our-story, countdown, schedule, venue-card, faq, wedding-day
+│   ├── rsvp/                     # Recherche par nom, aperçu du billet (QR), billet mémorisé
 │   ├── admin/                    # Formulaires et UI du back-office
-│   ├── motion/video-scrub.tsx
+│   ├── motion/reveal-text.tsx    # Apparition des lignes (SplitText)
 │   └── ui/                       # shadcn
 └── server/                       # server-only
     ├── env.ts                    # Env Zod, un schéma par domaine, validation lazy

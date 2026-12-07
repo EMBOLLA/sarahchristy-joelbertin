@@ -48,6 +48,15 @@ export function parseGuestCsv(text: string, tableCount: number): GuestCsvParseRe
       return;
     }
     const ticketType: TicketType = normalizedType === "" ? (partner ? "couple" : "solo") : normalizedType;
+    // Both names are printed on a couple ticket; a solo ticket admits one person only.
+    if (ticketType === "couple" && !partner) {
+      errors.push({ line: lineNumber, message: "Billet couple sans nom de partenaire" });
+      return;
+    }
+    if (ticketType === "solo" && partner) {
+      errors.push({ line: lineNumber, message: "Billet solo avec un partenaire : choisir couple" });
+      return;
+    }
 
     let tableNumber: number | null = null;
     if (table !== "") {

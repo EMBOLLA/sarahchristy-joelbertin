@@ -5,12 +5,7 @@ import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { assertAdmin, closeAdminSession, isValidAdminPassword, openAdminSession } from "@/server/auth/session";
 import { addGuests, deleteGuest, setGuestTable } from "@/server/guests/service";
-import {
-  deleteTicket,
-  linkTicketToGuest,
-  promoteTicketHolderToGuest,
-  setCheckedIn,
-} from "@/server/tickets/service";
+import { issueTicket, setCheckedIn, setGuestCheckedIn } from "@/server/tickets/service";
 import { createFaq, deleteFaq, FAQ_CACHE_TAG, updateFaq } from "@/server/faq/service";
 import { getSeatingEnv } from "@/server/env";
 import { parseGuestCsv, type CsvLineError } from "@/lib/csv";
@@ -59,23 +54,17 @@ export async function setCheckedInAction(code: string, checkedIn: boolean): Prom
   refresh();
 }
 
-export async function linkTicketAction(ticketId: string, formData: FormData): Promise<void> {
+/** Check-in straight from the guest list (guest who never retrieved a ticket). */
+export async function setGuestCheckedInAction(guestId: string, checkedIn: boolean): Promise<void> {
   await assertAdmin();
-  const guestId = uuid.safeParse(text(formData, "guestId"));
-  if (!guestId.success) return;
-  await linkTicketToGuest(uuid.parse(ticketId), guestId.data);
+  await setGuestCheckedIn(uuid.parse(guestId), z.boolean().parse(checkedIn), DEFAULT_LOCALE);
   refresh();
 }
 
-export async function promoteTicketAction(ticketId: string): Promise<void> {
+/** Lets the protocol send a ticket by WhatsApp to a guest who cannot use the site. */
+export async function issueTicketAction(guestId: string): Promise<void> {
   await assertAdmin();
-  await promoteTicketHolderToGuest(uuid.parse(ticketId));
-  refresh();
-}
-
-export async function deleteTicketAction(ticketId: string): Promise<void> {
-  await assertAdmin();
-  await deleteTicket(uuid.parse(ticketId));
+  await issueTicket(uuid.parse(guestId), DEFAULT_LOCALE);
   refresh();
 }
 
@@ -83,7 +72,7 @@ export async function deleteTicketAction(ticketId: string): Promise<void> {
 
 export type GuestImportState =
   | Readonly<{ status: "idle" }>
-  | Readonly<{ status: "done"; added: number; rematched: number; errors: CsvLineError[] }>;
+  | Readonly<{ status: "done"; added: number; errors: CsvLineError[] }>;
 
 /** Same pipeline for the single-guest form and the CSV paste: one validation path. */
 export async function importGuestsAction(_previous: GuestImportState, formData: FormData): Promise<GuestImportState> {
@@ -95,11 +84,11 @@ export async function importGuestsAction(_previous: GuestImportState, formData: 
     [text(formData, "displayName"), text(formData, "partnerName"), text(formData, "ticketType"), text(formData, "tableNumber")].join(";");
 
   const { rows, errors } = parseGuestCsv(csv, WEDDING_TABLE_COUNT);
-  if (errors.length > 0) return { status: "done", added: 0, rematched: 0, errors };
+  if (errors.length > 0) return { status: "done", added: 0, errors };
 
-  const { added, rematched } = await addGuests(rows);
+  const added = await addGuests(rows);
   refresh();
-  return { status: "done", added, rematched, errors: [] };
+  return { status: "done", added, errors: [] };
 }
 
 export async function setGuestTableAction(guestId: string, formData: FormData): Promise<void> {

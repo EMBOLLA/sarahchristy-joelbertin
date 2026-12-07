@@ -8,9 +8,28 @@ export const fr = {
     description: "Toutes les informations sur notre mariage, et votre billet d'entrée.",
   },
   hero: {
-    scrollHint: "Faites défiler pour ouvrir l'enveloppe",
+    scrollHint: "Faites défiler pour ouvrir",
     invitation: "ont la joie de vous convier à leur mariage",
     cta: "Obtenir mon billet",
+    address: "Faire-part de mariage",
+    altCouple: "Joël et Sarah, face à face, main dans la main",
+  },
+  invitation: {
+    eyebrow: "Avec toute leur affection",
+    place: "Mairie de Mbouda",
+  },
+  saveTheDate: {
+    eyebrow: "Save the date",
+    alt: "Joël et Sarah montrent leurs paumes : « Save the date » et « 27.03.27 » écrits à la main",
+  },
+  story: {
+    title: "Notre histoire",
+    // TODO(mariés) : remplacer par leur vraie histoire.
+    chapters: {
+      meeting: { kicker: "Chapitre I", title: "La rencontre", body: "Texte à venir — le jour où leurs chemins se sont croisés." },
+      together: { kicker: "Chapitre II", title: "Pas à pas", body: "Texte à venir — les années partagées et les souvenirs qui les ont rapprochés." },
+      proposal: { kicker: "Chapitre III", title: "La demande", body: "Texte à venir — le moment de la demande… et du oui." },
+    },
   },
   countdown: {
     title: "Le grand jour",
@@ -48,33 +67,28 @@ export const fr = {
   },
   rsvp: {
     title: "Votre billet",
-    intro: "Remplissez ce formulaire pour recevoir votre billet d'entrée. Présentez-le à l'accueil le jour du mariage.",
-    type: {
-      legend: "Type de billet",
-      solo: "Billet solo",
-      soloHint: "Pour une personne",
-      couple: "Billet couple",
-      coupleHint: "Pour deux personnes",
-    },
+    intro: "Saisissez votre nom tel qu'il figure sur votre invitation. Si vous venez en couple, le nom de l'un ou de l'autre suffit.",
     fullName: "Nom et prénom",
     fullNamePlaceholder: "Ex. Marie Dupont",
-    partnerName: "Nom et prénom du/de la partenaire",
-    submit: "Générer mon billet",
-    submitting: "Génération…",
+    submit: "Trouver mon billet",
+    submitting: "Recherche…",
     errors: {
       nameRequired: "Indiquez un nom et un prénom.",
       nameTooLong: "Ce nom est trop long.",
-      partnerRequired: "Indiquez le nom de votre partenaire.",
       generic: "Une erreur est survenue. Réessayez dans un instant.",
     },
-    success: {
-      title: "Votre billet est prêt",
-      body: "Téléchargez-le et gardez-le sur votre téléphone. Il sera scanné à l'entrée.",
-      download: "Télécharger le billet (PDF)",
-      again: "Créer un autre billet",
-      existing: "Un billet existait déjà à ce nom : le voici.",
+    notFound: {
+      title: "Nous ne trouvons pas ce nom",
+      body: "Vérifiez l'orthographe, ou essayez le nom de votre conjoint(e). En cas de doute, le protocole vous aidera avec plaisir.",
+      contact: "Écrire au protocole",
     },
-    remembered: "Vous avez déjà un billet sur cet appareil.",
+    found: {
+      title: "Bienvenue !",
+      body: "Voici votre billet. Téléchargez-le ou présentez cet écran à l'entrée : le code sera scanné par le protocole.",
+      download: "Télécharger le billet (PDF)",
+      notYou: "Ce n'est pas vous ? Chercher un autre nom",
+    },
+    remembered: "Votre billet est enregistré sur cet appareil.",
   },
   faq: {
     title: "Questions",
@@ -101,6 +115,9 @@ export const fr = {
     admits: { solo: "Valable pour 1 personne", couple: "Valable pour 2 personnes" },
     scanHint: "À présenter à l'entrée",
     reference: "Réf.",
+  },
+  footer: {
+    credit: "Photographies : Spart Vision Photographie",
   },
   language: {
     switchTo: "English",

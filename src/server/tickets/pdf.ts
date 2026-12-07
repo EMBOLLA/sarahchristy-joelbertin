@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
-import QRCode from "qrcode";
 import { WEDDING } from "@/config/wedding";
 import { DICTIONARIES } from "@/i18n/dictionaries";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import type { TicketView } from "./service";
-import { TICKET_LAYOUTS, type TextSlot } from "./pdf-layout";
+import { qrPng } from "./qr";
+import { TICKET_LAYOUTS, type TextSlot, type TicketLayout } from "./pdf-layout";
+import type { TicketType } from "@/lib/wedding/ticket-types";
 
 const ASSETS_DIR = join(process.cwd(), "assets");
 
@@ -89,17 +90,6 @@ function drawNames(page: PDFPage, names: ReadonlyArray<string>, fonts: Fonts, sl
   });
 }
 
-function drawLozenge(page: PDFPage, x: number, y: number, size: number, filled: boolean): void {
-  const half = size / 2;
-  page.drawSvgPath(`M 0 ${-half} L ${half} 0 L 0 ${half} L ${-half} 0 Z`, {
-    x,
-    y,
-    color: filled ? COLORS.gold : undefined,
-    borderColor: COLORS.gold,
-    borderWidth: 1,
-  });
-}
-
 /** Static design used until the real template PDFs are provided. */
 function drawFallbackDesign(page: PDFPage, fonts: Fonts, locale: Locale): void {
   const { width, height } = page.getSize();
@@ -110,31 +100,38 @@ function drawFallbackDesign(page: PDFPage, fonts: Fonts, locale: Locale): void {
   page.drawRectangle({ x: 14, y: 14, width: width - 28, height: height - 28, borderColor: COLORS.terracotta, borderWidth: 1.5 });
   page.drawRectangle({ x: 20, y: 20, width: width - 40, height: height - 40, borderColor: COLORS.gold, borderWidth: 0.6 });
 
-  drawCenteredRuns(
-    page,
-    [
-      ...goldInitialRuns(WEDDING.couple.first, fonts.script, 30),
-      { text: "  &  ", font: fonts.script, size: 24, color: COLORS.gold },
-      ...goldInitialRuns(WEDDING.couple.second, fonts.script, 30),
-    ],
-    center,
-    height - 92,
+  // Header sits right of Joël's face (top-left corner).
+  const headerX = 262;
+  drawCenteredRuns(page, goldInitialRuns(WEDDING.couple.first, fonts.script, 26), headerX, height - 78);
+  drawCentered(page, "&", fonts.script, 20, COLORS.gold, headerX, height - 102);
+  drawCenteredRuns(page, goldInitialRuns(WEDDING.couple.second, fonts.script, 26), headerX, height - 130);
+
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeZone: WEDDING.timeZone }).format(
+    new Date(WEDDING.ceremonyAt),
   );
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: WEDDING.timeZone }).format(
+    new Date(WEDDING.ceremonyAt),
+  );
+  drawCentered(page, date, fonts.serif, 11, COLORS.ink, headerX, height - 156);
+  drawCentered(page, `${time} · ${WEDDING.ceremony.name}`, fonts.serif, 10, COLORS.ink, headerX, height - 171);
 
-  const date = new Intl.DateTimeFormat(locale, {
-    dateStyle: "full",
-    timeStyle: "short",
-    timeZone: WEDDING.timeZone,
-  }).format(new Date(WEDDING.ceremonyAt));
-  drawCentered(page, date, fonts.serif, 11, COLORS.ink, center, height - 122);
-  drawCentered(page, WEDDING.reception.name, fonts.serif, 11, COLORS.ink, center, height - 138);
-
-  page.drawLine({ start: { x: center - 60, y: height - 162 }, end: { x: center + 60, y: height - 162 }, thickness: 0.6, color: COLORS.gold });
-  drawCentered(page, labels.heading.toUpperCase(), fonts.serif, 12, COLORS.terracotta, center, height - 190);
-  drawCentered(page, labels.scanHint, fonts.serif, 9, COLORS.ink, center, 60);
+  page.drawLine({ start: { x: center - 60, y: height - 196 }, end: { x: center + 60, y: height - 196 }, thickness: 0.6, color: COLORS.gold });
+  drawCentered(page, labels.heading.toUpperCase(), fonts.serif, 12, COLORS.terracotta, center, height - 220);
+  drawCentered(page, labels.scanHint, fonts.serif, 9, COLORS.ink, center, 56);
 }
 
-async function loadBase(type: TicketView["ticket"]["ticketType"]): Promise<{ doc: PDFDocument; isTemplate: boolean }> {
+/** Faces are drawn last: they bleed over the border frame, as in the hero photo. */
+async function drawFaces(doc: PDFDocument, page: PDFPage, slots: NonNullable<TicketLayout["faces"]>): Promise<void> {
+  for (const [name, slot] of Object.entries(slots)) {
+    const bytes = await readOptional(join(ASSETS_DIR, `tickets/face-${name}.png`));
+    if (!bytes) continue;
+    const image = await doc.embedPng(bytes);
+    const scaled = image.scaleToFit(Number.POSITIVE_INFINITY, slot.height);
+    page.drawImage(image, { x: slot.x, y: slot.y, width: scaled.width, height: scaled.height });
+  }
+}
+
+async function loadBase(type: TicketType): Promise<{ doc: PDFDocument; isTemplate: boolean }> {
   const template = await readOptional(join(ASSETS_DIR, `tickets/ticket-${type}.pdf`));
   if (template) return { doc: await PDFDocument.load(template), isTemplate: true };
 
@@ -143,43 +140,38 @@ async function loadBase(type: TicketView["ticket"]["ticketType"]): Promise<{ doc
   return { doc, isTemplate: false };
 }
 
-export async function renderTicketPdf(view: TicketView, checkUrl: string): Promise<Uint8Array> {
-  const { ticket, tableNumber } = view;
-  const locale: Locale = isLocale(ticket.locale) ? ticket.locale : DEFAULT_LOCALE;
+/** `locale`: the language the guest is browsing in (falls back to the one of first retrieval). */
+export async function renderTicketPdf(view: TicketView, checkUrl: string, requestedLocale?: string): Promise<Uint8Array> {
+  const { ticket, guest } = view;
+  const locale: Locale = isLocale(requestedLocale) ? requestedLocale : isLocale(ticket.locale) ? ticket.locale : DEFAULT_LOCALE;
   const labels = DICTIONARIES[locale].ticketPdf;
-  const layout = TICKET_LAYOUTS[ticket.ticketType];
+  const layout = TICKET_LAYOUTS[guest.ticketType];
 
-  const { doc, isTemplate } = await loadBase(ticket.ticketType);
+  const { doc, isTemplate } = await loadBase(guest.ticketType);
   const fonts = await embedFonts(doc);
   const page = doc.getPage(0);
 
   if (!isTemplate) drawFallbackDesign(page, fonts, locale);
 
-  const names = ticket.partnerName ? [ticket.primaryName, ticket.partnerName] : [ticket.primaryName];
+  const names = guest.partnerName ? [guest.displayName, guest.partnerName] : [guest.displayName];
   drawNames(page, names, fonts, layout.names);
 
-  drawCentered(page, labels.admits[ticket.ticketType], fonts.serif, layout.admits.size, COLORS.ink, layout.admits.centerX, layout.admits.y);
+  drawCentered(page, labels.admits[guest.ticketType], fonts.serif, layout.admits.size, COLORS.ink, layout.admits.centerX, layout.admits.y);
   drawCentered(
     page,
-    tableNumber === null ? labels.tableTbd : `${labels.table} ${tableNumber}`,
+    guest.tableNumber === null ? labels.tableTbd : `${labels.table} ${guest.tableNumber}`,
     fonts.serif,
-    tableNumber === null ? layout.table.size * 0.8 : layout.table.size,
+    guest.tableNumber === null ? layout.table.size * 0.8 : layout.table.size,
     COLORS.terracotta,
     layout.table.centerX,
     layout.table.y,
   );
 
-  const qrPng = await QRCode.toBuffer(checkUrl, {
-    errorCorrectionLevel: "M",
-    margin: 1,
-    width: 600,
-    color: { dark: "#3E2C23", light: "#FAF6F0" },
-  });
-  const qrImage = await doc.embedPng(qrPng);
+  const qrImage = await doc.embedPng(await qrPng(checkUrl));
   page.drawImage(qrImage, { x: layout.qr.x, y: layout.qr.y, width: layout.qr.size, height: layout.qr.size });
-
-  drawLozenge(page, layout.mark.x, layout.mark.y, layout.mark.size, ticket.matchStatus !== "unlisted");
   drawCentered(page, `${labels.reference} ${ticket.publicCode.slice(0, 8)}`, fonts.serif, layout.reference.size, COLORS.ink, layout.reference.centerX, layout.reference.y);
+
+  if (layout.faces) await drawFaces(doc, page, layout.faces);
 
   doc.setTitle(`${labels.heading} — ${names.join(" & ")}`);
   doc.setCreator(`${WEDDING.couple.first} & ${WEDDING.couple.second}`);

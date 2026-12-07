@@ -1,29 +1,26 @@
-import { WEDDING } from "@/config/wedding";
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangleIcon, FileTextIcon, ScanLineIcon } from "lucide-react";
+import { FileTextIcon, ScanLineIcon, SearchIcon } from "lucide-react";
+import { WEDDING } from "@/config/wedding";
 import { requireAdminPage } from "@/server/auth/guard";
+import { getTicketStats, listGuestTickets, type GuestTicket } from "@/server/tickets/service";
+import { issueTicketAction, setGuestCheckedInAction } from "@/server/actions/admin";
 import { getLocale } from "@/i18n/get-dictionary";
 import type { Locale } from "@/i18n/config";
-import { getTicketStats, listTicketViews, type TicketView } from "@/server/tickets/service";
-import { listGuests, type GuestWithTicket } from "@/server/guests/service";
-import {
-  deleteTicketAction,
-  linkTicketAction,
-  promoteTicketAction,
-  setCheckedInAction,
-} from "@/server/actions/admin";
-import { AdminCard, LoadingBlock, MatchBadge, NativeSelect, Stat } from "@/components/admin/ui";
+import { nameMatchKey } from "@/lib/wedding/names";
+import { AdminCard, LoadingBlock, Stat } from "@/components/admin/ui";
 import { ConfirmSubmit } from "@/components/admin/confirm-submit";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 const FILTERS = {
   all: "Tous",
-  unlisted: "Hors liste",
-  pending: "Pas encore entrés",
+  retrieved: "Billet retiré",
+  waiting: "Pas encore retiré",
   in: "Entrés",
+  out: "Pas encore entrés",
 } as const;
 type Filter = keyof typeof FILTERS;
 
@@ -31,140 +28,132 @@ function isFilter(value: unknown): value is Filter {
   return typeof value === "string" && value in FILTERS;
 }
 
-function applyFilter(views: ReadonlyArray<TicketView>, filter: Filter): ReadonlyArray<TicketView> {
-  switch (filter) {
-    case "all":
-      return views;
-    case "unlisted":
-      return views.filter((v) => v.ticket.matchStatus === "unlisted");
-    case "pending":
-      return views.filter((v) => v.ticket.checkedInAt === null);
-    case "in":
-      return views.filter((v) => v.ticket.checkedInAt !== null);
-  }
+function matches({ guest, ticket }: GuestTicket, filter: Filter, query: string): boolean {
+  const byFilter =
+    filter === "all" ||
+    (filter === "retrieved" && ticket !== null) ||
+    (filter === "waiting" && ticket === null) ||
+    (filter === "in" && ticket?.checkedInAt != null) ||
+    (filter === "out" && ticket?.checkedInAt == null);
+  if (!byFilter || query === "") return byFilter;
+  const haystack = nameMatchKey(`${guest.displayName} ${guest.partnerName ?? ""}`);
+  return query.split(" ").every((word) => haystack.includes(word));
 }
 
-const timeFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: WEDDING.timeZone });
+const timeFormat = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short", timeZone: WEDDING.timeZone });
+const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: WEDDING.timeZone });
 
-type TicketCardProps = Readonly<{ view: TicketView; guests: ReadonlyArray<GuestWithTicket>; locale: Locale }>;
-
-function TicketCard({ view, guests, locale }: TicketCardProps): ReactNode {
-  const { ticket, tableNumber, typeMismatch } = view;
-  const names = [ticket.primaryName, ticket.partnerName].filter(Boolean).join(" & ");
+function GuestCard({ entry, locale }: Readonly<{ entry: GuestTicket; locale: Locale }>): ReactNode {
+  const { guest, ticket } = entry;
+  const names = [guest.displayName, guest.partnerName].filter(Boolean).join(" & ");
+  const checkedInAt = ticket?.checkedInAt ?? null;
 
   return (
-    <AdminCard>
+    <AdminCard className={cn(checkedInAt && "border-emerald-600/60")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-heading text-lg">{names}</p>
           <p className="text-xs text-muted-foreground">
-            Réf. {ticket.publicCode.slice(0, 8)} · {timeFormat.format(ticket.createdAt)}
+            {ticket ? `Billet retiré le ${dateFormat.format(ticket.createdAt)} · Réf. ${ticket.publicCode.slice(0, 8)}` : "Billet pas encore retiré"}
           </p>
         </div>
         <div className="flex flex-wrap gap-1">
-          <Badge variant="outline">{ticket.ticketType === "couple" ? "Couple" : "Solo"}</Badge>
-          <MatchBadge status={ticket.matchStatus} />
-          <Badge variant="outline">{tableNumber === null ? "Sans table" : `Table ${tableNumber}`}</Badge>
+          <Badge variant="outline">{guest.ticketType === "couple" ? "Couple" : "Solo"}</Badge>
+          <Badge variant="outline">{guest.tableNumber === null ? "Sans table" : `Table ${guest.tableNumber}`}</Badge>
+          {checkedInAt && <Badge>Entré {timeFormat.format(checkedInAt)}</Badge>}
         </div>
       </div>
-
-      {typeMismatch && (
-        <p className="flex items-center gap-2 text-sm text-destructive">
-          <AlertTriangleIcon className="size-4" aria-hidden />
-          Billet {ticket.ticketType} alors que l&apos;invité est listé {view.guest?.ticketType}.
-        </p>
-      )}
 
       <div className="flex flex-wrap gap-2">
-        <form action={setCheckedInAction.bind(null, ticket.publicCode, ticket.checkedInAt === null)}>
-          <ConfirmSubmit size="sm" variant={ticket.checkedInAt === null ? "default" : "outline"}>
-            {ticket.checkedInAt === null ? "Valider l'entrée" : `Entré ${timeFormat.format(ticket.checkedInAt)} · annuler`}
+        <form action={setGuestCheckedInAction.bind(null, guest.id, checkedInAt === null)}>
+          <ConfirmSubmit
+            size="sm"
+            variant={checkedInAt === null ? "default" : "outline"}
+            confirmMessage={checkedInAt === null ? undefined : `Annuler l'entrée de ${names} ?`}
+          >
+            {checkedInAt === null ? "Valider l'entrée" : "Annuler l'entrée"}
           </ConfirmSubmit>
         </form>
-        <Link href={`/${locale}/check/${ticket.publicCode}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
-          <ScanLineIcon aria-hidden /> Fiche
-        </Link>
-        <a
-          href={`/api/tickets/${ticket.publicCode}/pdf?inline=1`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonVariants({ size: "sm", variant: "outline" })}
-        >
-          <FileTextIcon aria-hidden /> PDF
-        </a>
-      </div>
-
-      {ticket.matchStatus === "unlisted" && (
-        <div className="space-y-2 border-t pt-3">
-          <form action={promoteTicketAction.bind(null, ticket.id)}>
-            <ConfirmSubmit size="sm" variant="secondary">
-              Ajouter à la liste des invités
-            </ConfirmSubmit>
-          </form>
-          <form action={linkTicketAction.bind(null, ticket.id)} className="flex gap-2">
-            <NativeSelect name="guestId" defaultValue="" aria-label="Associer à un invité existant">
-              <option value="" disabled>
-                Associer à un invité existant…
-              </option>
-              {guests.map((guest) => (
-                <option key={guest.id} value={guest.id}>
-                  {guest.displayName}
-                  {guest.partnerName ? ` & ${guest.partnerName}` : ""}
-                  {guest.hasTicket ? " (a déjà un billet)" : ""}
-                </option>
-              ))}
-            </NativeSelect>
+        {ticket ? (
+          <>
+            <Link href={`/${locale}/check/${ticket.publicCode}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+              <ScanLineIcon aria-hidden /> Fiche
+            </Link>
+            <a
+              href={`/api/tickets/${ticket.publicCode}/pdf?inline=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+            >
+              <FileTextIcon aria-hidden /> PDF
+            </a>
+          </>
+        ) : (
+          <form action={issueTicketAction.bind(null, guest.id)}>
             <ConfirmSubmit size="sm" variant="outline">
-              Associer
+              <FileTextIcon aria-hidden /> Créer le billet
             </ConfirmSubmit>
           </form>
-        </div>
-      )}
-
-      <form action={deleteTicketAction.bind(null, ticket.id)} className="text-right">
-        <ConfirmSubmit size="xs" variant="ghost" confirmMessage={`Supprimer le billet de ${names} ?`}>
-          Supprimer
-        </ConfirmSubmit>
-      </form>
+        )}
+      </div>
     </AdminCard>
   );
 }
 
-async function TicketsContent({ searchParams }: Readonly<{ searchParams: Promise<Record<string, string | string[] | undefined>> }>): Promise<ReactNode> {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+async function EntriesContent({ searchParams }: Readonly<{ searchParams: SearchParams }>): Promise<ReactNode> {
   await requireAdminPage();
-  const { filter: rawFilter } = await searchParams;
-  const filter: Filter = isFilter(rawFilter) ? rawFilter : "all";
-  const [stats, views, guests, locale] = await Promise.all([getTicketStats(), listTicketViews(), listGuests(), getLocale()]);
-  const visible = applyFilter(views, filter);
+  const params = await searchParams;
+  const filter: Filter = isFilter(params.filter) ? params.filter : "all";
+  const rawQuery = typeof params.q === "string" ? params.q : "";
+  const query = nameMatchKey(rawQuery);
+  const [stats, entries, locale] = await Promise.all([getTicketStats(), listGuestTickets(), getLocale()]);
+  const visible = entries.filter((entry) => matches(entry, filter, query));
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <Stat label="Billets" value={stats.tickets} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Invitations" value={stats.entries} />
         <Stat label="Personnes" value={stats.people} />
-        <Stat label="Sur la liste" value={stats.matched} />
-        <Stat label="Hors liste" value={stats.unlisted} />
+        <Stat label="Billets retirés" value={stats.ticketsIssued} />
         <Stat label="Entrés (pers.)" value={stats.checkedInPeople} />
       </div>
 
+      {/* Plain GET form: works without JS, keeps the filter in the URL. */}
+      <form className="flex gap-2" role="search">
+        <input type="hidden" name="filter" value={filter} />
+        <Input name="q" defaultValue={rawQuery} placeholder="Rechercher un nom…" aria-label="Rechercher un invité" />
+        <button type="submit" className={buttonVariants({ variant: "outline" })} aria-label="Rechercher">
+          <SearchIcon aria-hidden />
+        </button>
+      </form>
+
       <nav className="flex flex-wrap gap-1" aria-label="Filtrer">
-        {(Object.keys(FILTERS) as Filter[]).map((key) => (
-          <Link
-            key={key}
-            href={key === "all" ? "?" : `?filter=${key}`}
-            className={cn(buttonVariants({ size: "sm", variant: key === filter ? "default" : "ghost" }))}
-          >
-            {FILTERS[key]}
-          </Link>
-        ))}
+        {(Object.keys(FILTERS) as Filter[]).map((key) => {
+          const search = new URLSearchParams();
+          if (key !== "all") search.set("filter", key);
+          if (rawQuery) search.set("q", rawQuery);
+          return (
+            <Link
+              key={key}
+              href={`?${search.toString()}`}
+              className={buttonVariants({ size: "sm", variant: key === filter ? "default" : "ghost" })}
+            >
+              {FILTERS[key]}
+            </Link>
+          );
+        })}
       </nav>
 
       {visible.length === 0 ? (
-        <p className="py-10 text-center text-muted-foreground">Aucun billet.</p>
+        <p className="py-10 text-center text-muted-foreground">
+          {entries.length === 0 ? "La liste des invités est vide : commencez par « Invités & tables »." : "Aucun résultat."}
+        </p>
       ) : (
         <div className="space-y-3">
-          {visible.map((view) => (
-            <TicketCard key={view.ticket.id} view={view} guests={guests} locale={locale} />
+          {visible.map((entry) => (
+            <GuestCard key={entry.guest.id} entry={entry} locale={locale} />
           ))}
         </div>
       )}
@@ -172,10 +161,10 @@ async function TicketsContent({ searchParams }: Readonly<{ searchParams: Promise
   );
 }
 
-export default function AdminTicketsPage({ searchParams }: PageProps<"/[lang]/admin">): ReactNode {
+export default function AdminEntriesPage({ searchParams }: PageProps<"/[lang]/admin">): ReactNode {
   return (
     <Suspense fallback={<LoadingBlock />}>
-      <TicketsContent searchParams={searchParams} />
+      <EntriesContent searchParams={searchParams} />
     </Suspense>
   );
 }
