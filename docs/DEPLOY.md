@@ -1,6 +1,6 @@
 # Déploiement : Vercel + Neon
 
-> ⚠️ **L'ordre compte.** La page d'accueil lit la FAQ au moment du build. Si `DATABASE_URL` est défini mais que les migrations n'ont pas été appliquées, le build échoue (`relation "faq_items" does not exist`). Il faut donc : connecter Neon → migrer → redéployer.
+> Les migrations sont appliquées **automatiquement au début de chaque build** (`scripts/migrate.mjs`, lancé par `pnpm build`), via la connexion directe de Neon. Rien à lancer à la main : connecter Neon puis redéployer suffit.
 
 ## 1. Projet Vercel
 
@@ -24,21 +24,11 @@
 | `WEDDING_TABLE_COUNT` | Nombre de tables, par exemple `20` |
 | `WEDDING_TABLE_CAPACITY` | Places par table, par exemple `10` |
 
-## 4. Migrations (depuis ton poste)
+## 4. Migrations
 
-```bash
-pnpm dlx vercel@latest link
-```
+Automatiques : `pnpm build` = `node scripts/migrate.mjs && next build`. Le journal (`drizzle.__drizzle_migrations`) garantit qu'une migration n'est appliquée qu'une fois. Une migration en échec fait échouer le build : rien n'est déployé sur un schéma à moitié migré.
 
-```bash
-pnpm dlx vercel@latest env pull .env.local
-```
-
-```bash
-pnpm db:migrate
-```
-
-Sans la CLI Vercel : copie `DATABASE_URL_UNPOOLED` depuis Vercel (Storage → Neon → .env.local) dans ton `.env.local`, puis lance `pnpm db:migrate`.
+Pour lancer à la main (développement local) : `pnpm db:migrate`.
 
 ## 5. Redéployer
 
@@ -63,5 +53,5 @@ Le site est de toute façon non référencé (`noindex`).
 ## Bon à savoir (plan gratuit)
 
 - **Neon** se met en veille après quelques minutes d'inactivité et se réveille automatiquement : la première requête prend environ une seconde de plus.
-- **Préversions et production partagent la même base** avec ce réglage : tout invité ajouté dans une préversion l'est aussi en production. Ça convient avant le lancement. Ensuite, on pourra activer une branche Neon par préversion (option de l'intégration).
+- **Préversions et production partagent la même base** avec ce réglage : tout invité ajouté dans une préversion l'est aussi en production, et **une PR qui ajoute une migration l'applique dès son build de préversion**. Ça convient avant le lancement. Ensuite, active une branche Neon par préversion (option de l'intégration) pour isoler les deux.
 - **Vercel Hobby** est réservé à un usage non commercial, ce qui correspond à un mariage familial.
