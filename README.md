@@ -56,6 +56,7 @@ Postgres local en une commande : voir [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE
 
 - [`docs/BRAINSTORM.md`](docs/BRAINSTORM.md) — décisions, améliorations retenues, roadmap
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — structure du code, i18n, données, flux billet
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — mise en ligne Vercel + Neon, pas à pas
 - [`docs/TICKETS.md`](docs/TICKETS.md) — flux billet, templates PDF, mode d'emploi protocole le jour J
 - [`docs/MEDIA.md`](docs/MEDIA.md) — photos, calques du hero, animation de l'enveloppe, régénération
 - [`docs/presentation/`](docs/presentation/) — document de présentation pour les mariés (PDF)

@@ -100,10 +100,6 @@ pnpm db:migrate
 pnpm dev
 ```
 
-## Déploiement Vercel (Hobby)
+## Déploiement
 
-1. Importer le repo sur Vercel.
-2. Storage → **Neon** (Marketplace) → injecte `DATABASE_URL`.
-3. Ajouter `ADMIN_PASSWORD`, `SESSION_SECRET`, `WEDDING_TABLE_COUNT`, `WEDDING_TABLE_CAPACITY`.
-4. Appliquer les migrations sur la base Neon : `DATABASE_URL=<url neon> pnpm db:migrate` (depuis ton poste).
-5. Déployer. Modifier le schéma ensuite : `pnpm db:generate` → commit du dossier `drizzle/` → `pnpm db:migrate`.
+Voir [`DEPLOY.md`](DEPLOY.md) (Vercel + Neon, ordre des étapes, préversions).
