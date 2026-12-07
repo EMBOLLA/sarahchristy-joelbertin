@@ -1,0 +1,289 @@
+/*
+ * FINAL composition lives here (pure CSS, responsive). GSAP only animates FROM the closed-envelope
+ * state to these positions, so no-JS / reduced-motion visitors get the finished picture.
+ *
+ * Landscape: layers sit exactly where they are in the original photo (a stage of the photo's
+ * aspect ratio, 100svh tall, centred). Portrait phones: re-composed so both faces stay visible.
+ */
+
+.hero {
+  --H: 100svh;
+  --paper: #f6efe3;
+  --paper-shade: #e7dcc8;
+  --lining: #a8532f;
+  --gold: #be9a45;
+  --ink: #3e2c23;
+
+  /* Original photo ratios (see src/config/media.json). */
+  --stage-w: calc(var(--H) * 0.8462);
+  --couple-h: calc(var(--H) * 0.6809);
+  --couple-w: calc(var(--couple-h) * 0.5729);
+  --couple-left: calc(50% - var(--H) * 0.1757);
+  --joel-left: calc(50% - var(--H) * 0.4231);
+  --joel-top: 0px;
+  --joel-w: calc(var(--H) * 0.3774);
+  --sarah-left: calc(50% + var(--H) * 0.2175);
+  --sarah-top: calc(var(--H) * 0.28);
+  --sarah-w: calc(var(--H) * 0.2055);
+  /* The envelope stays at the bottom: its pocket hides where the photo is cut (knees). */
+  --env-w: min(96vw, calc(var(--H) * 0.7));
+  --env-h: calc(var(--env-w) * 0.66);
+  --env-left: calc(50% + var(--H) * 0.0194 - var(--env-w) / 2);
+
+  position: relative;
+  height: var(--H);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+@media (max-aspect-ratio: 4 / 5) {
+  .hero {
+    --couple-h: calc(var(--H) * 0.62);
+    --couple-left: calc(50% - var(--couple-w) / 2);
+    --joel-left: -20vw;
+    --joel-top: calc(var(--H) * -0.05);
+    --joel-w: 76vw;
+    --sarah-left: calc(100% - 31vw);
+    --sarah-top: calc(var(--H) * 0.17);
+    --sarah-w: 38vw;
+    --env-w: 104vw;
+    --env-left: -2vw;
+  }
+}
+
+.plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+/* Backdrop melts into the ivory page below (only the backdrop: subjects stay crisp). */
+.melt {
+  position: absolute;
+  inset: auto 0 0;
+  height: 22%;
+  z-index: 1;
+  background: linear-gradient(to bottom, transparent, var(--paper));
+  pointer-events: none;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+/* Before GSAP has set the closed state, hide the animated layers (no flash of the final frame). */
+.hero[data-state="pending"] .stage {
+  opacity: 0;
+}
+
+.head {
+  position: absolute;
+  z-index: 1;
+  height: auto;
+  max-width: none;
+  user-select: none;
+  will-change: transform, opacity;
+}
+
+.joel {
+  left: var(--joel-left);
+  top: var(--joel-top);
+  width: var(--joel-w);
+}
+
+.sarah {
+  left: var(--sarah-left);
+  top: var(--sarah-top);
+  width: var(--sarah-w);
+}
+
+/*
+ * In the photo, both faces are cut by the frame. On screens wider than the photo those cuts
+ * would float mid-air: dissolve them into the backdrop instead.
+ */
+@media (min-aspect-ratio: 4 / 5) {
+  .joel {
+    mask-image: linear-gradient(to right, transparent, #000 24%);
+  }
+
+  .sarah {
+    mask-image: linear-gradient(to left, transparent, #000 34%);
+  }
+}
+
+.couple {
+  position: absolute;
+  z-index: 3;
+  left: var(--couple-left);
+  bottom: 0;
+  height: var(--couple-h);
+  width: auto;
+  max-width: none;
+  user-select: none;
+  will-change: transform;
+}
+
+/* ── Envelope ───────────────────────────────────────────────────────────── */
+
+.envelope {
+  position: absolute;
+  left: var(--env-left);
+  bottom: calc(var(--env-h) * -0.3);
+  width: var(--env-w);
+  height: var(--env-h);
+  will-change: transform;
+}
+
+.backGroup {
+  z-index: 2;
+}
+
+.frontGroup {
+  z-index: 4;
+  filter: drop-shadow(0 22px 30px rgb(40 30 25 / 0.28));
+}
+
+/* Inside of the envelope: terracotta lining with a fine gold lattice. */
+.lining {
+  background-color: var(--lining);
+  background-image:
+    repeating-linear-gradient(45deg, rgb(226 199 122 / 0.28) 0 1px, transparent 1px 10px),
+    repeating-linear-gradient(-45deg, rgb(226 199 122 / 0.28) 0 1px, transparent 1px 10px),
+    radial-gradient(120% 90% at 50% 0%, rgb(255 230 200 / 0.18), transparent 60%),
+    linear-gradient(180deg, #8d4124, #a8532f 55%, #b3603b);
+}
+
+/* Only the part seen through the opening (the V) is needed: keeps the lining from
+   peeking at the anti-aliased bottom edge of the pocket. */
+.back {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 8%, 50% 70%, 0 8%);
+  box-shadow: inset 0 24px 36px -18px rgb(0 0 0 / 0.5);
+}
+
+/* Inside face of the open flap, standing above the envelope. */
+.flapOpen {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: 100%;
+  height: 56%;
+  clip-path: polygon(0 100%, 50% 0, 100% 100%);
+  transform-origin: 50% 100%;
+}
+
+.flapOpen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.25), transparent 45%);
+}
+
+.front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.flapClosed {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 56%;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  filter: drop-shadow(0 4px 5px rgb(60 40 30 / 0.22));
+  overflow: visible;
+}
+
+.seal {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: clamp(54px, 15%, 84px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  opacity: 0;
+  filter: drop-shadow(0 3px 4px rgb(50 20 10 / 0.35));
+}
+
+.address {
+  position: absolute;
+  inset: 58% 8% 8%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.15em;
+  text-align: center;
+  color: var(--ink);
+  opacity: 0;
+}
+
+.addressLabel {
+  font-size: clamp(9px, 2.4vw, 12px);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgb(62 44 35 / 0.65);
+}
+
+.addressNames {
+  font-family: var(--font-script-face), cursive;
+  font-size: clamp(22px, 6.4vw, 38px);
+  line-height: 1.05;
+  color: var(--lining);
+}
+
+.addressNames b {
+  font-weight: 400;
+  color: var(--gold);
+}
+
+.addressDate {
+  font-size: clamp(10px, 2.6vw, 13px);
+  letter-spacing: 0.4em;
+  color: var(--gold);
+}
+
+.hint {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  bottom: calc(5svh + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--ink);
+  opacity: 0;
+}
+
+.hintLine {
+  width: 1px;
+  height: 34px;
+  background: linear-gradient(to bottom, var(--ink), transparent);
+  animation: hint 2.2s ease-in-out infinite;
+  transform-origin: top;
+}
+
+@keyframes hint {
+  0% { transform: scaleY(0); opacity: 1; }
+  60% { transform: scaleY(1); opacity: 1; }
+  100% { transform: scaleY(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hintLine { animation: none; }
+}
